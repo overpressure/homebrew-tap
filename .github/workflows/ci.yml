@@ -3,7 +3,8 @@
 #   A pull request, a change on main   the tests, the lint, Homebrew's own style and audit of the casks, the documents'
 #                                      links and private data
 #   Run by hand on a branch            the same; the update workflow starts it for its own pull request, which a
-#                                      workflow's token can't start by opening it
+#                                      workflow's token can't start by opening it. Such a run's checks don't reach
+#                                      the pull request, so it also posts its verdict as the commit status ci.
 #
 # The last job, ci, is the one the ruleset requires.
 name: CI
@@ -73,10 +74,22 @@ jobs:
     needs: [tests, casks, repository]
     if: always()
     runs-on: ubuntu-latest
+    permissions:
+      statuses: write # a dispatched run's verdict on its commit
     steps:
       - name: Every job passed
+        id: verdict
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           bad=$(jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"' <<< "$NEEDS")
           [ -z "$bad" ] || { echo "::error::not passed: $bad"; exit 1; }
+      - name: The commit status ci, for a run started by hand or by the update workflow
+        if: always() && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ steps.verdict.outcome == 'success' && 'success' || 'failure' }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" --silent -f state="$STATE" -f context=ci \
+            -f description="the tap's checks: $STATE" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
