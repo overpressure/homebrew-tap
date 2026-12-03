@@ -1,0 +1,82 @@
+# The tap's checks.
+#
+#   A pull request, a change on main   the tests, the lint, Homebrew's own style and audit of the casks, the documents'
+#                                      links and private data
+#   Run by hand on a branch            the same; the update workflow starts it for its own pull request, which a
+#                                      workflow's token can't start by opening it
+#
+# The last job, ci, is the one the ruleset requires.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
+        with:
+          version: "0.13.4" # overpressure's
+      - run: uv run --locked python -m unittest -v
+      - name: Formatting
+        run: uv run ruff format --check .
+      - name: Lint
+        run: uv run ruff check .
+      - name: Types
+        run: uv run ty check
+
+  casks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Homebrew's own image: the checks of the casks as Homebrew runs them, the tap taken from this checkout.
+      # Linux has no hdiutil, so the audit stays offline; the tests check what the casks name.
+      - name: brew style and brew audit
+        run: |
+          docker run --rm -i -v "$PWD:/src:ro" ghcr.io/homebrew/brew:latest bash -s <<'EOF'
+          set -eu
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_ENV_HINTS=1
+          brew --version
+          cp -r /src /tmp/tap
+          brew tap overpressure/tap /tmp/tap
+          brew trust overpressure/tap
+          brew style overpressure/tap
+          for cask in /tmp/tap/Casks/*.rb; do
+            [ -e "$cask" ] || continue # no cask yet: the first Update writes it
+            brew audit --cask --strict "overpressure/tap/$(basename "$cask" .rb)"
+          done
+          EOF
+
+  repository:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: overpressure/overpressure
+          path: .overpressure
+      - name: Links in the documents
+        run: python3 .overpressure/scripts/check-docs.py --repo .
+      - name: Private data, in every commit
+        run: python3 .overpressure/scripts/check-private.py --repo . --history
+
+  ci:
+    needs: [tests, casks, repository]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          bad=$(jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          [ -z "$bad" ] || { echo "::error::not passed: $bad"; exit 1; }

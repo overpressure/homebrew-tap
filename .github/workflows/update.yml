@@ -1,0 +1,58 @@
+# The casks follow overpressure's releases.
+#
+#   Every hour, run by hand   python -m tap writes the casks from GitHub's releases. When one changed: the branch
+#                             update/casks with that change, a pull request from it, its checks started here (a pull
+#                             request opened with the workflow's token starts none) and its auto-merge, so a release is
+#                             in the tap within the hour. Casks/ has no code owner, so the merge needs no review.
+name: Update
+on:
+  schedule:
+    - cron: "47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  casks:
+    if: github.repository == 'overpressure/homebrew-tap'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
+        with:
+          version: "0.13.4" # overpressure's
+      - name: The casks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --locked python -m tap --message "$RUNNER_TEMP/message"
+      - name: The pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: update/casks
+        run: |
+          if [ -z "$(git status --porcelain -- Casks)" ]; then
+            echo "The casks are current." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git add -- Casks
+          git commit -q -F "$RUNNER_TEMP/message"
+          git push -q --force origin "$BRANCH"
+          if [ "$(gh pr view "$BRANCH" --json state --jq .state 2>/dev/null)" != OPEN ]; then
+            gh pr create --head "$BRANCH" --base main --title "$(head -1 "$RUNNER_TEMP/message")" \
+              --body "The casks at overpressure's newest releases, written by the update workflow. It merges itself once its checks pass."
+          fi
+          gh workflow run ci.yml --ref "$BRANCH"
+          gh pr merge "$BRANCH" --auto --rebase
+          cat "$RUNNER_TEMP/message" >> "$GITHUB_STEP_SUMMARY"
