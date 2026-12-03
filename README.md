@@ -27,7 +27,7 @@ The two conflict: one at a time. Installing by the full name trusts only that ca
 
 ## How it works
 
-- **The casks** in [Casks/](Casks/) are written by [tap/update.py](tap/update.py) from overpressure's releases on
+- **The casks** in `Casks/` are written by [tap/update.py](tap/update.py) from overpressure's releases on
   GitHub: the release's tag as the version and the SHA-256 GitHub records for its dmg. While there is no stable
   release there is no `overpressure` cask; the stable channel never falls back to a beta. A change to the casks'
   text goes into the template in `tap/update.py`; the tests fail on a hand-edited cask.
