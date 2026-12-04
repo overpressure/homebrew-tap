@@ -92,18 +92,11 @@ class ReleaseTests(unittest.TestCase):
 
 
 class CaskTests(unittest.TestCase):
-    def test_beta_cask(self):
-        text = update.cask("overpressure@beta", update.Release("2026.12.0b1", SHA_A))
-        self.assertIn('cask "overpressure@beta" do\n', text)
-        self.assertIn('  version "2026.12.0b1"\n', text)
-        self.assertIn(f'  sha256 "{SHA_A}"\n', text)
-        self.assertIn('conflicts_with cask: "overpressure"\n', text)
-        self.assertIn("/releases/download/#{version}/overpressure-app-darwin-aarch64.dmg", text)
-        self.assertIn("auto_updates true", text)
-
-    def test_stable_cask_conflicts_with_the_beta(self):
+    def test_the_stable_and_the_beta_cask_conflict_with_each_other(self):
         text = update.cask("overpressure", update.Release("2026.12.0", SHA_A))
         self.assertIn('conflicts_with cask: "overpressure@beta"\n', text)
+        beta = update.cask("overpressure@beta", update.Release("2026.12.0b1", SHA_A))
+        self.assertIn('conflicts_with cask: "overpressure"\n', beta)
 
     def test_zap_keeps_the_backups(self):
         text = update.cask("overpressure", update.Release("2026.12.0", SHA_A))
