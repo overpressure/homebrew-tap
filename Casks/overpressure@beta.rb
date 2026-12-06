@@ -2,8 +2,8 @@
 # Written by python -m tap from overpressure's newest release, a beta or a stable one.
 # Change tap/update.py, not this file.
 cask "overpressure@beta" do
-  version "2026.12.0b1"
-  sha256 "82e8c5fd74da225ad07d8b1f3aa226c21e87da0617a58d2451aeef63bcfcf8b5"
+  version "2026.12.0b3"
+  sha256 "d41743f47e4ea9f19aac453aa58cbd468d7ae1de5456ce41cc5e9e5d00a7383e"
 
   url "https://github.com/overpressure/overpressure/releases/download/#{version}/overpressure-app-darwin-aarch64.dmg"
   name "overpressure"
